@@ -16,9 +16,9 @@ It adds a small gold panel in the bottom-right corner of the school site. It onl
 
 ## Screenshots
 
-![the original ratio section in my school site](screenshots/ratio-original.png)
-![the ratio section but with the added extension](screenshots/ratio-withcoins.png)
-![Project list and a peek at the extension](screenshots/extension-withprojectlist.png)
+<img src="screenshots/ratio-original.png" alt="Original ratio section" width="400">
+<img src="screenshots/ratio-withcoins.png" alt="Ratio section with the extension" width="400">
+<img src="screenshots/extension-withprojectlist.png" alt="Extension showing the project list" width="400">
 
 ## How the coins work
 
