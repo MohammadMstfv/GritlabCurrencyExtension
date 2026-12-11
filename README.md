@@ -14,6 +14,12 @@ It adds a small gold panel in the bottom-right corner of the school site. It onl
 - **A coin badge on the page:** on the page with the audit ratio card, your coin balance is shown between the big ratio and the Done / Received bars.
 - **Doing tab:** type the name of each project you are going to audit and pick it from the list. Use **+ Add another audit** to build a plan with several audits. The extension fills in each project's XP from the school's own data and shows the effect of the whole plan on your coins and ratio before and after. If you are locked, it also shows whether this plan is enough to unlock submission or how many times the plan must be completed. You can still type an XP by hand to override it, and the **↺** button next to each XP box puts the school's value back. The button is greyed out when the XP already matches.
 
+## Screenshots
+
+![the original ratio section in my school site](screenshots/ratio-original.png)
+![the ratio section but with the added extension](screenshots/ratio-withcoins.png)
+![Project list and a peek at the extension](screenshots/extension-withprojectlist.png)
+
 ## How the coins work
 
 ```
