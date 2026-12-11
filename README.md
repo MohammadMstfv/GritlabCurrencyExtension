@@ -2,22 +2,35 @@
 
 A small browser extension that turns the **Done / Received** numbers on your school's audit-ratio card into a simple **coin balance**, and shows what each audit will give you or cost you.
 
-It adds a small gold panel in the bottom-right corner of the school site. It only reads what is already on your screen and keeps everything in your own browser.
+It adds a small gold panel in the bottom-right corner of the school site. It reads your ratio values from the page and gets project XP and group bounds from the school's own API; its estimates and settings stay in your browser.
 
 > Not affiliated with the school. It only helps you read your own numbers.
 
 ## What it shows
 
-- **Your balance** in coins, your audit ratio, and whether you can currently submit a project (ratio of at least 0.5).
-- **Color coding:** green = fine, amber = close to the limit, red = locked or a cost.
-- **Receiving tab:** pick the project you submit from the list (or type its XP) and set your group size. It shows what one audit costs you, and what all of its audits cost. The change in your currency and the change in your ratio are shown on separate lines, each as before → after.
-- **A coin badge on the page:** on the page with the audit ratio card, your coin balance is shown between the big ratio and the Done / Received bars.
-- **Doing tab:** type the name of each project you are going to audit and pick it from the list. Use **+ Add another audit** to build a plan with several audits. The extension fills in each project's XP from the school's own data and shows the effect of the whole plan on your coins and ratio before and after. If you are locked, it also shows whether this plan is enough to unlock submission or how many times the plan must be completed. You can still type an XP by hand to override it, and the **↺** button next to each XP box puts the school's value back. The button is greyed out when the XP already matches.
+### Balance and ratio
 
-## Screenshots
+The panel shows your coin balance, audit ratio, and whether you can submit a project (ratio of at least `0.5`). Colors are green for safe, amber when close to the limit, and red when locked or showing a cost.
 
-<img src="screenshots/ratio-original.png" alt="Original ratio section" width="400" height="400" padding="5"><img src="screenshots/ratio-withcoins.png" alt="Ratio section with the extension" width="400" height="400" padding="5">
-<img src="screenshots/extension-withprojectlist.png" alt="Extension showing the project list" width="400">
+On the audit-ratio page, a matching coin badge appears between the large ratio and the Done / Received bars:
+
+<p><img src="screenshots/ratio-original.png" alt="Audit-ratio card before the extension" width="360"> <img src="screenshots/ratio-withcoins.png" alt="Audit-ratio card with the extension's coin badge" width="360"></p>
+
+### Receiving audits
+
+Choose the project you submit (or enter its XP) and set your group size. The **Receiving** tab shows the effect of one audit and all five audits on your coins and ratio, before and after.
+
+<p><img src="screenshots/extension-withprojectlist.png" alt="Extension Receiving tab with the project list open" width="360"></p>
+
+### Project-page cost
+
+Below a project's XP, a compact, dark-gold line shows the ratio and coin cost of receiving all five audits. It uses the group's fixed size when available, shows a range when group size can vary, and otherwise falls back to the Receiving-tab group-size setting. Estimates use the latest Done / Received values the extension has seen.
+
+<p><img src="screenshots/projectpage.png" alt="Project page showing the estimated ratio and coin cost" width="600"></p>
+
+### Doing audits
+
+Enter projects you plan to audit and use **+ Add another audit** to build a plan. The **Doing** tab fills in XP from the school's project data and shows the plan's effect on your coins and ratio. If locked, it tells you whether the plan would unlock submission or how many times to complete it. You can override an XP value by typing it; **↺** restores the school's value.
 
 ## How the coins work
 
@@ -27,20 +40,21 @@ coins = Done - 0.5 x Received          (0 or more  <=>  ratio is at least 0.5)
 
 - **Doing:** one audit adds the full project XP to Done.
 - **Receiving:** one audit adds `project XP / group size` to Received. Receiving all 5 audits adds five times that amount.
-- Group size is set by hand. Doing an audit is always alone, so there is no group size on the Doing tab.
+- The Receiving-tab group size is set by hand. Doing an audit is always alone, so there is no group size on the Doing tab.
 - **Receiving** an audit costs half of what it moves (0.5 x). **Doing** one gives all of it. That is the same asymmetry the ratio already has.
 
-The panel only needs the Done and Received numbers, which it reads from the page. The 1 kB = 1 coin rate can be changed (see Settings).
+The balance calculation uses the Done and Received numbers shown on the page. The `1 kB = 1 coin` rate can be changed (see Settings).
 
 ## Install
 
-You do not need the Chrome Web Store. You load the folder yourself.
+You do not need the Chrome Web Store. This version is configured for `https://01.gritlab.ax/*`; load the folder yourself:
 
-1. **Set your school's domain.** Open `manifest.json` and replace `YOUR-SCHOOL-DOMAIN` with the address of your school's site, for example `https://school.example.com/*`. If the site uses several subdomains, use `https://*.school.example.com/*`.
-2. **Load it.**
+1. **Load it.**
    - **Chrome / Edge / Brave:** open the extensions page (`chrome://extensions`, `edge://extensions` or `brave://extensions`), turn on **Developer mode**, click **Load unpacked**, and pick this folder.
    - **Firefox:** open `about:debugging`, choose **This Firefox**, click **Load Temporary Add-on**, and select `manifest.json`. Temporary add-ons disappear when Firefox restarts.
-3. **Open the page that has the audit ratio card** (the one with Done and Received) at least once. The panel needs to see those numbers before it can show anything.
+2. **Open the page that has the audit ratio card** (the one with Done and Received) at least once. The panel needs those numbers before it can show your balance.
+
+For another campus, update the host in `manifest.json` and check `OBJECT_API_PATH` in `content.js`.
 
 After you change a file in the folder, click the reload button on the extensions page and refresh the school page.
 
@@ -67,7 +81,7 @@ The rules are constants at the top of `content.js`:
 
 ## Limitations
 
-- **Group size is set by hand.** The school's data only gives the allowed range for a project (shown in a note under the project box), not your actual group.
+- **Receiving-tab group size is set by hand.** The project-page estimate uses group bounds from the current curriculum's project data, falling back to the Receiving-tab setting if those bounds are missing.
 - The project XP comes from the school's `baseXp` value. It has not been checked against the XP you actually get paid out for a finished project or audit, so compare with one real audit before trusting the numbers.
 - It finds the numbers by the labels **"Done"** and **"Received"** on the card. If your school uses different words, or changes the page a lot, the panel will not appear until the script is adjusted.
 - It was built around one specific page layout. Other schools or versions of the page may need small changes.
@@ -75,11 +89,11 @@ The rules are constants at the top of `content.js`:
 
 ## Privacy
 
-- It runs only on the domain you put in `manifest.json`.
-- It reads the Done and Received numbers shown on the page.
-- Once a day it asks the school's own site for its list of projects (the same site you are logged in to, using your normal login) and keeps the names and XP in your browser.
-- It saves those numbers and your settings in your browser's own extension storage (`storage` permission).
-- It does not send anything anywhere. There is no server and no tracking.
+- It runs only on `https://01.gritlab.ax/*`, as configured in `manifest.json`.
+- It reads the Done and Received values on the audit-ratio page.
+- Once a day it requests project names, XP, and group bounds from `/api/object/gritlab` on the same school site, using your normal login.
+- It keeps the project data, your last-seen ratio values, and your settings in the browser's extension storage (`storage` permission).
+- It does not send data to an extension-operated or third-party server. There is no tracking.
 
 ## Troubleshooting
 
@@ -94,5 +108,6 @@ The rules are constants at the top of `content.js`:
 manifest.json     extension description, permissions and which pages it runs on
 content.js        reads the page and draws the panel
 icons/            16, 48 and 128 px icons (icon-512-source.png is the large original)
+screenshots/      images embedded in this README
 README.md         this file
 ```

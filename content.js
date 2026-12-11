@@ -10,7 +10,7 @@
   const OBJECT_API_PATH = "/api/object/gritlab"; // where the school lists its projects (with baseXp)
   const BASE_XP_TO_KB = 0.001;         // baseXp is in bytes: 9200 -> 9.2 kB
   const INDEX_MAX_AGE_MS = 24 * 60 * 60 * 1000;  // refresh the project list once a day
-  const INDEX_VERSION = 2;             // bump when the saved project list changes shape
+  const INDEX_VERSION = 4;             // bump when the saved project list changes shape
   /* ---------------------------------------- */
 
   // currency = Done - MIN_RATIO * Received  (>= 0 means ratio >= MIN_RATIO)
@@ -32,8 +32,10 @@
   let ui = null;
   let badgeHost = null;
   let badgeUi = null;
+  let projectImpactHost = null;
+  let projectImpactUi = null;
   let timer = null;
-  let indexCache = null; // { v, fetchedAt, projects: { name: { name, xp, groupMin, groupMax, active } } }
+  let indexCache = null; // { v, fetchedAt, projects, pages: { "curriculum/project": project } }
   let indexError = null;
   let indexLoading = false;
   let lastStored = null;
@@ -62,12 +64,18 @@
   const num = (v) => Math.max(0, parseFloat(v) || 0);
   const grp = (v) => Math.max(1, parseInt(v, 10) || 1);
   const receivedPerAudit = (cost, group) => num(cost) / grp(group);
+  const receivedAfterAudits = (received, cost, group, audits = 1) =>
+    received + receivedPerAudit(cost, group) * audits;
   const currencyOf = (done, received) => done - MIN_RATIO * received;
+  const ratioOf = (done, received) => (received > 0 ? done / received : Infinity);
 
   // These take kB and show the amount in coins.
   const fmt = (kb) => (kb < 0 ? "−" : "+") + Math.abs(kb * COINS_PER_KB).toFixed(1);
   const plain = (kb) => (kb < 0 ? "−" : "") + Math.abs(kb * COINS_PER_KB).toFixed(1);
-  const ratioStr = (d, r) => (r > 0 ? (d / r).toFixed(2) : "∞");
+  const ratioStr = (d, r) => {
+    const ratio = ratioOf(d, r);
+    return Number.isFinite(ratio) ? ratio.toFixed(2) : "∞";
+  };
   const fmtNum = (x) => String(Math.round(x * 1000) / 1000);
 
   function ago(ts) {
@@ -124,7 +132,7 @@
   // colour for a (done, received) situation: red = locked, amber = almost locked, green = fine
   function lvl(done, received) {
     if (currencyOf(done, received) < 0) return "r";
-    const ratio = received > 0 ? done / received : Infinity;
+    const ratio = ratioOf(done, received);
     return ratio < MIN_RATIO + WARN_MARGIN ? "a" : "g";
   }
 
@@ -454,30 +462,43 @@
   // Walks the JSON and collects every object that has attrs.baseXp (the project's XP in bytes).
   function extractProjects(root) {
     const out = {};
+    const pages = {};
     const seen = new Set();
-    (function walk(node) {
+    (function walk(node, ancestors = []) {
       if (!node || typeof node !== "object" || seen.has(node)) return;
       seen.add(node);
       const a = !Array.isArray(node) && node.attrs;
       if (a && typeof a.baseXp === "number" && a.baseXp > 0) {
-        const name = String(a.displayedName || node.key || node.name || "").trim();
+        const route = String(node.key || node.name || a.displayedName || "").trim();
+        const name = String(a.displayedName || route).trim();
         if (name) {
           const k = name.toLowerCase();
           const active = node.lifeCycle === undefined || node.lifeCycle === "active";
+          const project = {
+            name,
+            xp: a.baseXp * BASE_XP_TO_KB,
+            groupMin: typeof a.groupMin === "number" ? a.groupMin : undefined,
+            groupMax: typeof a.groupMax === "number" ? a.groupMax : undefined,
+            active,
+          };
           if (!out[k] || (!out[k].active && active)) {
-            out[k] = {
-              name,
-              xp: a.baseXp * BASE_XP_TO_KB,
-              groupMin: typeof a.groupMin === "number" ? a.groupMin : undefined,
-              groupMax: typeof a.groupMax === "number" ? a.groupMax : undefined,
-              active,
-            };
+            out[k] = project;
+          }
+          const projectSlug = normalizeProjectSlug(route);
+          const curriculumSlug = normalizeProjectSlug(ancestors[ancestors.length - 1] || "");
+          const pageKey = projectSlug && curriculumSlug
+            ? `${curriculumSlug}/${projectSlug}`
+            : projectSlug;
+          if (pageKey && (!pages[pageKey] || (!pages[pageKey].active && active))) {
+            pages[pageKey] = project;
           }
         }
       }
-      for (const v of Object.values(node)) walk(v);
+      const key = String(node.key || node.name || "").trim();
+      const nextAncestors = key ? [...ancestors, key] : ancestors;
+      for (const v of Object.values(node)) walk(v, nextAncestors);
     })(root);
-    return out;
+    return { projects: out, pages };
   }
 
   function fillProjectList() {
@@ -530,9 +551,9 @@
     try {
       const res = await fetch(location.origin + OBJECT_API_PATH, { credentials: "include" });
       if (!res.ok) throw new Error("HTTP " + res.status);
-      const projects = extractProjects(await res.json());
+      const { projects, pages } = extractProjects(await res.json());
       if (!Object.keys(projects).length) throw new Error("no projects with baseXp found");
-      indexCache = { v: INDEX_VERSION, fetchedAt: Date.now(), projects };
+      indexCache = { v: INDEX_VERSION, fetchedAt: Date.now(), projects, pages };
       indexError = null;
       if (store) store.set({ projectIndex: indexCache });
       // a project name typed earlier, before the list existed
@@ -556,6 +577,7 @@
     if (ui) renderAuditRows();
     if (ui && state) render();
     else SIDES.forEach(renderIndexNote);
+    placeProjectImpact();
   }
 
   /* ---------- Receiving / Doing / main render ---------- */
@@ -569,11 +591,11 @@
       return;
     }
     const group = grp(settings.groupR);
-    const per = receivedPerAudit(settings.costR, settings.groupR);
+    const per = receivedPerAudit(cost, group);
     set(ui.hintR, `Per audit: ${per.toFixed(1)} kB (${fmtNum(cost)} ÷ ${group})`, "muted");
 
-    const rOne = received + per;
-    const rAll = received + per * AUDITS_PER_PROJECT;
+    const rOne = receivedAfterAudits(received, cost, group);
+    const rAll = receivedAfterAudits(received, cost, group, AUDITS_PER_PROJECT);
     set(ui.recv1, [
       L("y", "Receive 1 audit"),
       currencyLine(done, received, done, rOne),
@@ -652,6 +674,137 @@
     renderGive(done, received);
     SIDES.forEach(renderIndexNote);
     renderBadge();
+    placeProjectImpact();
+  }
+
+  /* ---------- Project-page impact estimate ---------- */
+
+  function removeProjectImpact() {
+    if (projectImpactHost) projectImpactHost.remove();
+    projectImpactHost = null;
+    projectImpactUi = null;
+  }
+
+  function normalizeProjectSlug(value) {
+    return value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+  }
+
+  function projectForCurrentPage() {
+    if (!indexCache) return null;
+    const segments = location.pathname.split("/").filter(Boolean);
+    const projectSlug = normalizeProjectSlug(segments[segments.length - 1] || "");
+    const curriculumSlug = normalizeProjectSlug(segments[segments.length - 2] || "");
+    const scoped = curriculumSlug && projectSlug
+      ? indexCache.pages?.[`${curriculumSlug}/${projectSlug}`]
+      : null;
+    return scoped || Object.values(indexCache.projects).find((project) =>
+      normalizeProjectSlug(project.name) === projectSlug
+    ) || null;
+  }
+
+  function findProjectXpAnchor(project) {
+    const values = [...document.querySelectorAll("span, div, p, dt, th, td, label, strong, small")]
+      .filter((el) => el.children.length === 0);
+    const value = values.find((el) =>
+      parseSizes(el.textContent.trim()).some(
+        (size) => Math.abs(size.kb - project.xp) <= Math.max(0.1, project.xp * 0.03)
+      )
+    );
+    return value && (value.parentElement || value);
+  }
+
+  function createProjectImpact() {
+    projectImpactHost = document.createElement("div");
+    projectImpactHost.style.cssText = "display:block;width:100%;margin:4px 0 0;";
+    const root = projectImpactHost.attachShadow({ mode: "open" });
+    root.innerHTML = `
+      <style>${THEME_CSS}
+        .impact { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: baseline;
+          column-gap: 4px; max-width: 100%; padding: 5px 7px; border-radius: 6px;
+          background: linear-gradient(160deg, #2b2214 0%, #1a140a 100%);
+          color: #f1e2b8; border: 1px solid #b8912b;
+          box-shadow: inset 0 0 0 1px rgba(255,215,120,.12); text-align: left; }
+        .impact span { font: 10px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+        .impact .label { color: #e8c24f; font-weight: 600; }
+        .value { color: #f1e2b8; overflow-wrap: anywhere; }
+        .separator { color: #a8946a; }
+        .impact .coin { width: .8em; height: .8em; margin: 0; }
+      </style>
+      <div class="impact">
+        <span class="label">Cost of Project:</span>
+        <span id="ratioCost" class="value"></span>
+        <span class="separator">,</span>
+        <span class="coin"></span>
+        <span id="coinCost" class="value"></span>
+      </div>`;
+    projectImpactUi = {
+      ratioCost: root.getElementById("ratioCost"),
+      coinCost: root.getElementById("coinCost"),
+    };
+  }
+
+  function formatProjectCost(maxLoss, minLoss, digits, isRange) {
+    const high = Number.isFinite(maxLoss) ? maxLoss.toFixed(digits) : "∞";
+    if (!isRange) return `−${high}`;
+    const low = Number.isFinite(minLoss) ? minLoss.toFixed(digits) : "∞";
+    return `−(${high} to ${low})`;
+  }
+
+  function renderProjectImpact(project) {
+    if (!projectImpactUi) createProjectImpact();
+    if (!state) {
+      projectImpactUi.ratioCost.textContent = "Open ratio page to calculate";
+      projectImpactUi.coinCost.textContent = "";
+      return;
+    }
+
+    const { done, received } = state;
+    const hasGroupRange =
+      Number.isFinite(project.groupMin) && project.groupMin >= 1 &&
+      Number.isFinite(project.groupMax) && project.groupMax >= 1;
+    const minGroup = hasGroupRange ? grp(project.groupMin) : grp(settings.groupR);
+    const maxGroup = hasGroupRange ? Math.max(minGroup, grp(project.groupMax)) : minGroup;
+    const beforeRatio = ratioOf(done, received);
+    const afterReceived = (group) =>
+      receivedAfterAudits(received, project.xp, group, AUDITS_PER_PROJECT);
+    const ratioLoss = (group) => {
+      const afterRatio = ratioOf(done, afterReceived(group));
+      return Number.isFinite(beforeRatio) ? Math.max(0, beforeRatio - afterRatio) : Infinity;
+    };
+    const coinLoss = (group) =>
+      (currencyOf(done, received) - currencyOf(done, afterReceived(group))) * COINS_PER_KB;
+    const isRange = minGroup < maxGroup;
+    projectImpactUi.ratioCost.textContent =
+      formatProjectCost(ratioLoss(minGroup), ratioLoss(maxGroup), 3, isRange);
+    projectImpactUi.coinCost.textContent =
+      formatProjectCost(coinLoss(minGroup), coinLoss(maxGroup), 1, isRange);
+    const basis = state.live
+      ? "Current Done / Received values"
+      : `Values last seen ${ago(state.savedAt)}`;
+    const groupBasis = hasGroupRange
+      ? minGroup === maxGroup ? `group ${minGroup}` : `groups ${minGroup}–${maxGroup}`
+      : `assumed group ${minGroup}`;
+    projectImpactHost.title =
+      `Audit Coins · cost of receiving all ${AUDITS_PER_PROJECT} audits. ${basis}; group size: ${groupBasis}.`;
+  }
+
+  function placeProjectImpact() {
+    const project = projectForCurrentPage();
+    const anchor = project && findProjectXpAnchor(project);
+    if (!project || !anchor || !anchor.parentElement) {
+      removeProjectImpact();
+      return;
+    }
+    if (!projectImpactHost) createProjectImpact();
+    if (!(projectImpactHost.parentElement === anchor && anchor.lastElementChild === projectImpactHost)) {
+      anchor.appendChild(projectImpactHost);
+    }
+    renderProjectImpact(project);
   }
 
   /* ---------- Coin badge next to the ratio on the page ---------- */
@@ -731,6 +884,7 @@
       ensurePanel();
       render();
     }
+    placeProjectImpact();
     if (state && state.live) placeBadge();
     else removeBadge();
   }
