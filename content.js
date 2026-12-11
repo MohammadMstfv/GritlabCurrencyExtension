@@ -21,7 +21,13 @@
   const SIDES = ["R", "G"]; // R = Receiving tab, G = Doing tab
 
   let state = null; // { done, received, savedAt, live } in kB
-  let settings = { costR: "", groupR: 1, projectR: "", costG: "", projectG: "", tab: "receive" };
+  let settings = {
+    costR: "",
+    groupR: 1,
+    projectR: "",
+    auditsG: [{ project: "", cost: "" }],
+    tab: "receive",
+  };
   let host = null;
   let ui = null;
   let badgeHost = null;
@@ -44,8 +50,9 @@
       costR: settings.costR,
       groupR: settings.groupR,
       projectR: settings.projectR,
-      costG: settings.costG,
-      projectG: settings.projectG,
+      auditsG: settings.auditsG,
+      costG: settings.auditsG[0]?.cost || "",
+      projectG: settings.auditsG[0]?.project || "",
       tab: settings.tab,
     });
   }
@@ -222,6 +229,14 @@
     .reset:not(:disabled):hover { border-color: #e8c24f; }
     .reset:disabled { opacity: .35; cursor: default; }
     .hidden { display: none; }
+    .audit-list { margin-top: 10px; }
+    .audit-row { margin-top: 8px; padding: 8px; border: 1px solid #4d3c1a; border-radius: 6px; background: rgba(19,14,6,.35); }
+    .audit-row:first-child { margin-top: 0; }
+    .audit-row-head { display: flex; align-items: center; justify-content: space-between; color: #f5c542; font-size: 11px; margin-bottom: 4px; }
+    .remove-audit { width: 24px; height: 24px; padding: 0; color: #ef6f5e; border: 1px solid #6b5420; border-radius: 4px; background: #130e06; }
+    .remove-audit:disabled { opacity: .35; cursor: default; }
+    .add-audit { width: 100%; margin-top: 8px; padding: 7px; border: 1px dashed #7a6228; border-radius: 6px; color: #f5c542; background: rgba(19,14,6,.45); }
+    .add-audit:hover { border-color: #e8c24f; background: rgba(63,49,18,.55); }
   `;
 
   const stopKeys = (input) =>
@@ -263,12 +278,8 @@
             <div id="recvAll" class="row"></div>
           </div>
           <div id="paneGive" class="hidden">
-            <div class="inputs">
-              <label style="flex: 1.6">Project<input id="projG" type="text" list="projList" placeholder="type a name" autocomplete="off"></label>
-              <label>XP (kB)<input id="costG" type="number" min="0" step="any" placeholder="auto"></label>
-              <button class="reset" id="resetG" title="Reset the XP to the school's data">↺</button>
-            </div>
-            <div id="idxNoteG" class="row muted"></div>
+            <div id="auditList" class="audit-list"></div>
+            <button id="addAudit" class="add-audit" title="Add another audit to this plan">+ Add another audit</button>
             <div id="hintG" class="row muted"></div>
             <div id="give1" class="row"></div>
             <div id="unlock" class="row"></div>
@@ -282,31 +293,29 @@
       "toggle", "body", "currency", "status", "stamp", "tabReceive", "tabGive",
       "paneReceive", "paneGive", "projList",
       "projR", "costR", "resetR", "groupR", "idxNoteR", "hintR", "recv1", "recvAll",
-      "projG", "costG", "resetG", "idxNoteG", "hintG", "give1", "unlock",
+      "auditList", "addAudit", "hintG", "give1", "unlock",
     ].forEach((id) => (ui[id] = root.getElementById(id)));
 
     ui.projR.value = settings.projectR;
     ui.costR.value = settings.costR;
     ui.groupR.value = settings.groupR;
-    ui.projG.value = settings.projectG;
-    ui.costG.value = settings.costG;
     fillProjectList();
+    renderAuditRows();
 
     // typing in the XP / group boxes
     const onInput = () => {
       settings.costR = ui.costR.value;
       settings.groupR = ui.groupR.value;
-      settings.costG = ui.costG.value;
       saveSettings();
       render();
     };
-    ["costR", "groupR", "costG"].forEach((id) => {
+    ["costR", "groupR"].forEach((id) => {
       ui[id].addEventListener("input", onInput);
       stopKeys(ui[id]);
     });
 
     // picking a project fills the XP; the reset button puts the school's XP back
-    SIDES.forEach((side) => {
+    ["R"].forEach((side) => {
       ui["proj" + side].addEventListener("input", () => {
         settings["project" + side] = ui["proj" + side].value;
         const entry = lookupProject(settings["project" + side]);
@@ -324,6 +333,13 @@
       });
     });
 
+    ui.addAudit.addEventListener("click", () => {
+      settings.auditsG.push({ project: "", cost: "" });
+      saveSettings();
+      renderAuditRows();
+      render();
+    });
+
     ui.tabReceive.addEventListener("click", () => { settings.tab = "receive"; saveSettings(); render(); });
     ui.tabGive.addEventListener("click", () => { settings.tab = "give"; saveSettings(); render(); });
     ui.toggle.addEventListener("click", () => {
@@ -335,6 +351,94 @@
   function setCost(side, value) {
     settings["cost" + side] = value;
     if (ui) ui["cost" + side].value = value;
+  }
+
+  function renderAuditRows() {
+    if (!ui || !ui.auditList) return;
+    ui.auditList.textContent = "";
+
+    settings.auditsG.forEach((audit, index) => {
+      const row = document.createElement("div");
+      row.className = "audit-row";
+      row.innerHTML = `
+        <div class="audit-row-head">
+          <span>AUDIT ${index + 1}</span>
+          <button class="remove-audit" title="${settings.auditsG.length > 1 ? "Remove this audit" : "At least one audit is required"}">${settings.auditsG.length > 1 ? "×" : ""}</button>
+        </div>
+        <div class="inputs">
+          <label style="flex: 1.6">Project<input class="audit-project" type="text" list="projList" placeholder="type a name" autocomplete="off"></label>
+          <label>XP (kB)<input class="audit-cost" type="number" min="0" step="any" placeholder="auto"></label>
+          <button class="reset audit-reset" title="Reset the XP to the school's data">↺</button>
+        </div>
+        <div class="audit-note row muted"></div>`;
+
+      const project = row.querySelector(".audit-project");
+      const cost = row.querySelector(".audit-cost");
+      const reset = row.querySelector(".audit-reset");
+      const remove = row.querySelector(".remove-audit");
+      const note = row.querySelector(".audit-note");
+      project.value = audit.project;
+      cost.value = audit.cost;
+
+      const refreshNote = () => {
+        const entry = lookupProject(audit.project);
+        const same = entry && Math.abs(num(audit.cost) - entry.xp) < 0.0005;
+        reset.disabled = !entry || !!same;
+        if (entry) {
+          set(note, same
+            ? `${L("g", "✓")} ${entry.name}: ${fmtNum(entry.xp)} kB, from the school's data`
+            : `${entry.name} is ${fmtNum(entry.xp)} kB in the school's data. Press ↺ to put it back.`,
+            "muted");
+        } else if (indexCache) {
+          set(note, "Choose a project or type an XP by hand.", "muted");
+        } else if (indexLoading) {
+          set(note, "Loading the project list…", "muted");
+        } else if (indexError) {
+          set(note, `${L("a", "Couldn't load the project list")} (${indexError}).`, "muted");
+        } else {
+          set(note, "");
+        }
+      };
+
+      project.addEventListener("input", () => {
+        audit.project = project.value;
+        const entry = lookupProject(audit.project);
+        if (entry) {
+          audit.cost = fmtNum(entry.xp);
+          cost.value = audit.cost;
+        }
+        saveSettings();
+        refreshNote();
+        render();
+      });
+      cost.addEventListener("input", () => {
+        audit.cost = cost.value;
+        saveSettings();
+        refreshNote();
+        render();
+      });
+      reset.addEventListener("click", () => {
+        const entry = lookupProject(audit.project);
+        if (!entry) return;
+        audit.cost = fmtNum(entry.xp);
+        cost.value = audit.cost;
+        saveSettings();
+        refreshNote();
+        render();
+      });
+      remove.addEventListener("click", () => {
+        if (settings.auditsG.length <= 1) return;
+        settings.auditsG.splice(index, 1);
+        saveSettings();
+        renderAuditRows();
+        render();
+      });
+      remove.disabled = settings.auditsG.length <= 1;
+      stopKeys(project);
+      stopKeys(cost);
+      refreshNote();
+      ui.auditList.appendChild(row);
+    });
   }
 
   /* ---------- Project list from the school's own data ---------- */
@@ -389,6 +493,7 @@
 
   function renderIndexNote(side) {
     if (!ui) return;
+    if (side === "G") return;
     const note = ui["idxNote" + side];
     const entry = lookupProject(settings["project" + side]);
     const same = entry && Math.abs(num(settings["cost" + side]) - entry.xp) < 0.0005;
@@ -428,18 +533,24 @@
       indexError = null;
       if (store) store.set({ projectIndex: indexCache });
       // a project name typed earlier, before the list existed
-      SIDES.forEach((side) => {
+      ["R"].forEach((side) => {
         const entry = lookupProject(settings["project" + side]);
         if (entry && !num(settings["cost" + side])) {
           setCost(side, fmtNum(entry.xp));
           saveSettings();
         }
       });
+      settings.auditsG.forEach((audit) => {
+        const entry = lookupProject(audit.project);
+        if (entry && !num(audit.cost)) audit.cost = fmtNum(entry.xp);
+      });
+      saveSettings();
     } catch (e) {
       indexError = String((e && e.message) || e);
     }
     indexLoading = false;
     fillProjectList();
+    if (ui) renderAuditRows();
     if (ui && state) render();
     else SIDES.forEach(renderIndexNote);
   }
@@ -473,25 +584,35 @@
   }
 
   function renderGive(done, received) {
-    const cost = num(settings.costG);
-    if (!cost) {
-      set(ui.hintG, "Pick the project you audit (or type its XP) to see what you earn.", "muted");
+    const planned = settings.auditsG
+      .map((audit) => ({ project: audit.project, cost: num(audit.cost), per: perAudit(audit.cost, 1) }))
+      .filter((audit) => audit.cost > 0);
+    if (!planned.length) {
+      set(ui.hintG, "Add at least one project (or type its XP) to see what your audits earn.", "muted");
       set(ui.give1, "");
       set(ui.unlock, "");
       return;
     }
-    const per = perAudit(settings.costG, 1); // you always audit alone
-    set(ui.hintG, `Per audit: ${per.toFixed(1)} kB (${fmtNum(cost)} ÷ ${AUDITS_PER_PROJECT})`, "muted");
+    const total = planned.reduce((sum, audit) => sum + audit.per, 0);
+    const breakdown = planned
+      .map((audit) => `${audit.project || "Audit"}: ${audit.per.toFixed(1)} kB`)
+      .join(" · ");
+    set(ui.hintG, `${breakdown}<br>${planned.length} audit${planned.length === 1 ? "" : "s"} planned · total ${total.toFixed(1)} kB`, "muted");
 
-    const dAfter = done + per;
+    const dAfter = done + total;
     set(ui.give1, [
-      L("y", "Do 1 audit"),
+      L("y", `Do all ${planned.length} audit${planned.length === 1 ? "" : "s"}`),
       currencyLine(done, received, dAfter, received),
       ratioLine(done, received, dAfter, received),
     ]);
     const currency = currencyOf(done, received);
-    if (currency < 0 && per > 0) {
-      set(ui.unlock, `Audits like this needed to submit again: ${L("a", String(Math.ceil(-currency / per)))}`);
+    if (currency < 0 && total > 0) {
+      const completePlans = Math.ceil(-currency / total);
+      set(ui.unlock,
+        completePlans <= 1
+          ? `This plan would ${L("g", "unlock submission")} if all audits are completed.`
+          : `Complete this plan ${L("a", String(completePlans))} times to submit again.`
+      );
     } else {
       set(ui.unlock, "");
     }
@@ -625,15 +746,21 @@
 
   if (store) {
     store.get(
-      ["costR", "groupR", "projectR", "costG", "projectG", "tab", "cost", "group", "snapshot", "projectIndex"],
+      ["costR", "groupR", "projectR", "auditsG", "costG", "projectG", "tab", "cost", "group", "snapshot", "projectIndex"],
       (r) => {
         r = r || {};
         // older versions saved a single cost/group: treat it as the "receiving" one
         settings.costR = r.costR !== undefined ? r.costR : r.cost !== undefined ? r.cost : "";
         settings.groupR = r.groupR !== undefined ? r.groupR : r.group !== undefined ? r.group : 1;
         if (r.projectR !== undefined) settings.projectR = r.projectR;
-        if (r.costG !== undefined) settings.costG = r.costG;
-        if (r.projectG !== undefined) settings.projectG = r.projectG;
+        if (Array.isArray(r.auditsG) && r.auditsG.length) {
+          const savedAudits = r.auditsG
+            .filter((audit) => audit && typeof audit === "object")
+            .map((audit) => ({ project: audit.project || "", cost: audit.cost || "" }));
+          if (savedAudits.length) settings.auditsG = savedAudits;
+        } else if (r.costG !== undefined || r.projectG !== undefined) {
+          settings.auditsG = [{ project: r.projectG || "", cost: r.costG || "" }];
+        }
         if (r.tab) settings.tab = r.tab;
         if (r.projectIndex && r.projectIndex.projects && r.projectIndex.v === INDEX_VERSION) {
           indexCache = r.projectIndex;

@@ -12,7 +12,7 @@ It adds a small gold panel in the bottom-right corner of the school site. It onl
 - **Color coding:** green = fine, amber = close to the limit, red = locked or a cost.
 - **Receiving tab:** pick the project you submit from the list (or type its XP) and set your group size. It shows what one audit costs you, and what all of its audits cost. The change in your currency and the change in your ratio are shown on separate lines, each as before → after.
 - **A coin badge on the page:** on the page with the audit ratio card, your coin balance is shown between the big ratio and the Done / Received bars.
-- **Doing tab:** type the name of the project you are going to audit and pick it from the list. The extension fills in the project's XP from the school's own data, then shows what you earn and your ratio before and after. If you are locked, it tells you how many audits like that it takes to submit again. You can still type an XP by hand to override it, and the **↺** button next to the XP box puts the school's value back. The button is greyed out when the XP already matches.
+- **Doing tab:** type the name of each project you are going to audit and pick it from the list. Use **+ Add another audit** to build a plan with several audits. The extension fills in each project's XP from the school's own data and shows the effect of the whole plan on your coins and ratio before and after. If you are locked, it also shows whether this plan is enough to unlock submission or how many times the plan must be completed. You can still type an XP by hand to override it, and the **↺** button next to each XP box puts the school's value back. The button is greyed out when the XP already matches.
 
 ## How the coins work
 
