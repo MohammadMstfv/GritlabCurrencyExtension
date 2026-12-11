@@ -25,8 +25,9 @@ It adds a small gold panel in the bottom-right corner of the school site. It onl
 coins = Done - 0.5 x Received          (0 or more  <=>  ratio is at least 0.5)
 ```
 
-- One audit moves `project XP / 5` (the project needs 5 audits).
-- Group projects are assumed to divide that further by the group size. Doing an audit is always alone, so there is no group size on the Doing tab.
+- **Doing:** one audit adds the full project XP to Done.
+- **Receiving:** one audit adds `project XP / group size` to Received. Receiving all 5 audits adds five times that amount.
+- Group size is set by hand. Doing an audit is always alone, so there is no group size on the Doing tab.
 - **Receiving** an audit costs half of what it moves (0.5 x). **Doing** one gives all of it. That is the same asymmetry the ratio already has.
 
 The panel only needs the Done and Received numbers, which it reads from the page. The 1 kB = 1 coin rate can be changed (see Settings).

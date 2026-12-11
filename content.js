@@ -14,7 +14,7 @@
   /* ---------------------------------------- */
 
   // currency = Done - MIN_RATIO * Received  (>= 0 means ratio >= MIN_RATIO)
-  // XP moved by one audit = project XP / AUDITS_PER_PROJECT / group size
+  // Doing one audit adds full project XP; receiving one adds project XP / group size.
 
   const UNIT_TO_KB = { b: 0.001, kb: 1, mb: 1000, gb: 1000000 };
   const LEAF_TAGS = "span, div, p, dt, th, td, label";
@@ -61,7 +61,7 @@
 
   const num = (v) => Math.max(0, parseFloat(v) || 0);
   const grp = (v) => Math.max(1, parseInt(v, 10) || 1);
-  const perAudit = (cost, group) => num(cost) / AUDITS_PER_PROJECT / grp(group);
+  const receivedPerAudit = (cost, group) => num(cost) / grp(group);
   const currencyOf = (done, received) => done - MIN_RATIO * received;
 
   // These take kB and show the amount in coins.
@@ -199,7 +199,8 @@
       color: #f1e2b8; border: 1px solid #b8912b;
       font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace;
       box-shadow: 0 4px 18px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,215,120,.12); }
-    .float { position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; width: 290px; }
+    .float { position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; width: 320px;
+      max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow-y: auto; }
     .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .title { font-weight: 600; letter-spacing: 1.5px; color: #e8c24f; }
     button { background: none; border: 0; color: #e8c24f; cursor: pointer; font: inherit; font-size: 15px; }
@@ -220,7 +221,7 @@
       border-bottom: 2px solid transparent; margin-bottom: -1px; }
     .tab.active { color: #f5c542; border-bottom-color: #e8c24f; }
     .inputs { display: flex; gap: 8px; margin-top: 10px; }
-    .inputs label { flex: 1; font-size: 11px; color: #a8946a; text-align: left; }
+    .inputs label { flex: 1; min-width: 0; font-size: 11px; color: #a8946a; text-align: left; }
     input { width: 100%; box-sizing: border-box; margin-top: 2px; padding: 4px 6px;
       background: #130e06; color: #f1e2b8; border: 1px solid #6b5420; border-radius: 4px; font: inherit; }
     input:focus { outline: none; border-color: #e8c24f; }
@@ -235,8 +236,10 @@
     .audit-row-head { display: flex; align-items: center; justify-content: space-between; color: #f5c542; font-size: 11px; margin-bottom: 4px; }
     .remove-audit { width: 24px; height: 24px; padding: 0; color: #ef6f5e; border: 1px solid #6b5420; border-radius: 4px; background: #130e06; }
     .remove-audit:disabled { opacity: .35; cursor: default; }
-    .add-audit { width: 100%; margin-top: 8px; padding: 7px; border: 1px dashed #7a6228; border-radius: 6px; color: #f5c542; background: rgba(19,14,6,.45); }
+    .add-audit { box-sizing: border-box; width: 100%; margin-top: 8px; padding: 7px; border: 1px dashed #7a6228; border-radius: 6px; color: #f5c542; background: rgba(19,14,6,.45); }
     .add-audit:hover { border-color: #e8c24f; background: rgba(63,49,18,.55); }
+    #hintG, .audit-note { overflow-wrap: anywhere; }
+    .audit-row-head span { min-width: 0; overflow-wrap: anywhere; }
   `;
 
   const stopKeys = (input) =>
@@ -566,8 +569,8 @@
       return;
     }
     const group = grp(settings.groupR);
-    const per = perAudit(settings.costR, settings.groupR);
-    set(ui.hintR, `Per audit: ${per.toFixed(1)} kB (${fmtNum(cost)} ÷ ${AUDITS_PER_PROJECT}${group > 1 ? " ÷ " + group : ""})`, "muted");
+    const per = receivedPerAudit(settings.costR, settings.groupR);
+    set(ui.hintR, `Per audit: ${per.toFixed(1)} kB (${fmtNum(cost)} ÷ ${group})`, "muted");
 
     const rOne = received + per;
     const rAll = received + per * AUDITS_PER_PROJECT;
@@ -585,7 +588,7 @@
 
   function renderGive(done, received) {
     const planned = settings.auditsG
-      .map((audit) => ({ project: audit.project, cost: num(audit.cost), per: perAudit(audit.cost, 1) }))
+      .map((audit) => ({ project: audit.project, cost: num(audit.cost) }))
       .filter((audit) => audit.cost > 0);
     if (!planned.length) {
       set(ui.hintG, "Add at least one project (or type its XP) to see what your audits earn.", "muted");
@@ -593,11 +596,14 @@
       set(ui.unlock, "");
       return;
     }
-    const total = planned.reduce((sum, audit) => sum + audit.per, 0);
+    const total = planned.reduce((sum, audit) => sum + audit.cost, 0);
     const breakdown = planned
-      .map((audit) => `${audit.project || "Audit"}: ${audit.per.toFixed(1)} kB`)
+      .map((audit) => `${audit.project || "Audit"}: ${audit.cost.toFixed(1)} kB`)
       .join(" · ");
-    set(ui.hintG, `${breakdown}<br>${planned.length} audit${planned.length === 1 ? "" : "s"} planned · total ${total.toFixed(1)} kB`, "muted");
+    set(ui.hintG, [
+      breakdown,
+      `${planned.length} audit${planned.length === 1 ? "" : "s"} planned · total ${total.toFixed(1)} kB`,
+    ], "muted");
 
     const dAfter = done + total;
     set(ui.give1, [
