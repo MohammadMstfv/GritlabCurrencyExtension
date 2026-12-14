@@ -11,6 +11,9 @@
   "permissions": [
     "storage"
   ],
+  "host_permissions": [
+    "https://01.gritlab.ax/*"
+  ],
   "content_scripts": [
     {
       "matches": [

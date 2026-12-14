@@ -40,6 +40,7 @@
   let indexLoading = false;
   let lastStored = null;
   let lastStoredAt = 0;
+  const auditRatioRequests = new Map();
 
   const store =
     typeof chrome !== "undefined" && chrome.storage && chrome.storage.local
@@ -193,9 +194,248 @@
             .reduce((sum, s) => sum + s.kb, 0);
           return main.kb + (COUNT_EXTRA_IN_TOTALS ? extra : 0);
         }
+
       }
     }
     return null;
+  }
+
+  /* ---------- Audit-list member ratios ---------- */
+
+  function profileUserId(link) {
+    try {
+      const pathname = new URL(link.href, location.href).pathname;
+      const match = pathname.match(/\/intra\/gritlab\/users\/(\d+)\/?$/);
+      return match ? match[1] : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function getStoredJwtToken() {
+    const tokenKeyPattern = /(auth|access|bearer|jwt|token)/i;
+    const jwtPattern =
+      /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
+    function tokenFromValue(value, key = "") {
+      if (typeof value === "string") {
+        const text = value.trim();
+        const bearer = text.match(/^Bearer\s+(.+)$/i);
+        if (bearer) return bearer[1];
+        if (jwtPattern.test(text)) return text;
+        if (tokenKeyPattern.test(key) && text) return text;
+        return null;
+      }
+
+      if (!value || typeof value !== "object") return null;
+      for (const [childKey, childValue] of Object.entries(value)) {
+        const context = tokenKeyPattern.test(key) ? key : childKey;
+        const token = tokenFromValue(childValue, context);
+        if (token) return token;
+      }
+      return null;
+    }
+
+    for (const storage of [localStorage, sessionStorage]) {
+      for (const key of Object.keys(storage)) {
+        const raw = storage.getItem(key);
+        if (!raw) continue;
+
+        let value = raw;
+        try {
+          value = JSON.parse(raw);
+        } catch (_) {
+          // Plain-text tokens are handled below.
+        }
+
+        const token = tokenFromValue(value, key);
+        if (token) return token;
+      }
+    }
+    return null;
+  }
+
+  function getStoredSessionId() {
+    const sessionKeyPattern = /session/i;
+    const sessionIdPattern = /^[A-Za-z0-9_-]{8,}$/;
+
+    function sessionIdFromValue(value, key = "") {
+      if (typeof value === "string") {
+        const text = value.trim();
+        if (
+          sessionKeyPattern.test(key) &&
+          sessionIdPattern.test(text)
+        ) {
+          return text;
+        }
+        return null;
+      }
+
+      if (!value || typeof value !== "object") return null;
+      for (const [childKey, childValue] of Object.entries(value)) {
+        const context = sessionKeyPattern.test(key) ? key : childKey;
+        const sessionId = sessionIdFromValue(childValue, context);
+        if (sessionId) return sessionId;
+      }
+      return null;
+    }
+
+    for (const storage of [localStorage, sessionStorage]) {
+      for (const key of Object.keys(storage)) {
+        const raw = storage.getItem(key);
+        if (!raw) continue;
+
+        let value = raw;
+        try {
+          value = JSON.parse(raw);
+        } catch (_) {
+          // Plain-text session IDs are handled below.
+        }
+
+        const sessionId = sessionIdFromValue(value, key);
+        if (sessionId) return sessionId;
+      }
+    }
+    return null;
+  }
+
+  function getAuditRatio(userId) {
+    if (!auditRatioRequests.has(userId)) {
+      auditRatioRequests.set(
+        userId,
+        (async () => {
+          const url =
+            location.origin +
+            "/api/profile/public/gritlab?userId=" +
+            encodeURIComponent(userId);
+          const token = getStoredJwtToken();
+          const sessionId = getStoredSessionId();
+          const headers = {};
+          if (token) headers["x-jwt-token"] = token;
+          if (sessionId) headers["x-session-id"] = sessionId;
+          const res = await fetch(url, {
+            credentials: "include",
+            headers,
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const profile = await res.json();
+          if (!Number.isFinite(profile.auditRatio)) {
+            throw new Error("profile has no auditRatio");
+          }
+          return profile.auditRatio;
+        })()
+      );
+    }
+    return auditRatioRequests.get(userId);
+  }
+
+  function createAuditRatioElement(profileLink) {
+    const ratio = document.createElement("span");
+    ratio.dataset.auditRatio = "loading";
+    ratio.style.cssText =
+      "display:inline-flex;align-items:center;gap:.35em;margin-left:.75em;" +
+      "padding:1px 5px;color:#f5c542;background:rgba(19,14,6,.65);" +
+      "border:1px solid #6b5420;border-radius:4px;font-size:.85em;" +
+      "white-space:nowrap;";
+    ratio.textContent = "Their Ratio: …";
+    profileLink.appendChild(ratio);
+    return ratio;
+  }
+
+  function setAuditRatioValue(ratio, value) {
+    ratio.dataset.auditRatio = "loaded";
+    ratio.dataset.auditRatioValue = String(value);
+    ratio.replaceChildren(
+      document.createTextNode("Their Ratio: " + value.toFixed(2))
+    );
+
+    const recommended = document.createElement("span");
+    recommended.dataset.auditRecommended = "";
+    recommended.hidden = true;
+    recommended.style.color = "#6fdc8c";
+    recommended.textContent = "Recommended";
+    ratio.appendChild(recommended);
+    ratio.title = "Audit ratio: " + value.toFixed(2);
+  }
+
+  function rankAuditRatios() {
+    const loaded = [...document.querySelectorAll(
+      '[data-audit-ratio="loaded"][data-audit-ratio-value]'
+    )]
+      .map((ratio) => ({
+        ratio,
+        value: Number(ratio.dataset.auditRatioValue),
+      }))
+      .filter((entry) => Number.isFinite(entry.value))
+      .sort((a, b) => a.value - b.value);
+
+    const recommended = new Set(
+      loaded.slice(0, 5).map((entry) => entry.ratio)
+    );
+
+    loaded.forEach(({ ratio }) => {
+      const label = ratio.querySelector("[data-audit-recommended]");
+      if (label) label.hidden = !recommended.has(ratio);
+    });
+  }
+
+  async function scanAuditRatios() {
+    const audits = document.querySelectorAll('[data-test^="audit-"]');
+    const loads = [];
+
+    audits.forEach((audit) => {
+      const profileLink = [...audit.querySelectorAll(
+        'a[href*="/intra/gritlab/users/"]'
+      )].find(
+        (link) => !link.querySelector('[data-test="user-avatar"]')
+      );
+      if (!profileLink) return;
+      const userId = profileUserId(profileLink);
+      if (!userId) return;
+
+      let ratio = audit.querySelector("[data-audit-ratio]");
+      if (!ratio) ratio = createAuditRatioElement(profileLink);
+      if (
+        ratio.dataset.auditRatioUserId === userId &&
+        ratio.dataset.auditRatio !== "loading"
+      ) {
+        return;
+      }
+
+      ratio.dataset.auditRatioUserId = userId;
+      ratio.dataset.auditRatio = "loading";
+      ratio.textContent = "Their Ratio: …";
+      ratio.title = "Loading audit ratio";
+
+      loads.push(
+        getAuditRatio(userId)
+          .then((value) => {
+            if (
+              !ratio.isConnected ||
+              ratio.dataset.auditRatioUserId !== userId
+            ) {
+              return;
+            }
+            setAuditRatioValue(ratio, value);
+          })
+          .catch((e) => {
+            if (
+              !ratio.isConnected ||
+              ratio.dataset.auditRatioUserId !== userId
+            ) {
+              return;
+            }
+            ratio.dataset.auditRatio = "error";
+            ratio.textContent = "Their Ratio: ?";
+            ratio.title =
+              "Couldn't load audit ratio: " +
+              String((e && e.message) || e);
+          })
+      );
+    });
+
+    await Promise.all(loads);
+    rankAuditRatios();
   }
 
   /* ---------- Shared look ---------- */
@@ -887,6 +1127,7 @@
     placeProjectImpact();
     if (state && state.live) placeBadge();
     else removeBadge();
+    scanAuditRatios();
   }
 
   function schedule() {
