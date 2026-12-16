@@ -34,9 +34,19 @@ Enter projects you plan to audit and use **+ Add another audit** to build a plan
 
 ### Audit-list ratios
 
-On a project page, the extension reads each audit-list member's user ID and requests their public profile data. It adds a compact `Their Ratio: <value>` badge beside their login. The five members with the lowest loaded ratios are marked green with `Recommended`, which makes it easier to choose a lower-ratio audit partner.
+On a project page, the extension reads each audit-list member's user ID and checks it against `audit-ratio-allowlist.json`. It requests profile data only for listed IDs, then adds a compact `Their Ratio: <value>` badge beside their login. The five listed members with the lowest ratios among pending audits are marked green with `Recommended`.
 
 <p><img src="screenshots/auditlist_withratios.png" alt="Project audit list showing member ratios and recommended audit partners" width="600"></p>
+
+To enable ratios for specific members, add their numeric user IDs to the JSON file, for example:
+
+```json
+{
+  "userIds": ["3753", "3889", "3012"]
+}
+```
+
+Find an ID in the member's profile link (`/intra/gritlab/users/<id>`). Save the file, reload the extension, and refresh the project page. An empty list disables all profile requests and ratio badges.
 
 ## How the coins work
 
@@ -90,7 +100,7 @@ The rules are constants at the top of `content.js`:
 - **Receiving-tab group size is set by hand.** The project-page estimate uses group bounds from the current curriculum's project data, falling back to the Receiving-tab setting if those bounds are missing.
 - The project XP comes from the school's `baseXp` value. It has not been checked against the XP you actually get paid out for a finished project or audit, so compare with one real audit before trusting the numbers.
 - It finds the numbers by the labels **"Done"** and **"Received"** on the card. If your school uses different words, or changes the page a lot, the panel will not appear until the script is adjusted.
-- Audit-list ratios depend on `/api/profile/public/gritlab?userId=<id>` returning `auditRatio`. If that API changes or rejects the request, the badge shows `?`.
+- Audit-list ratios are fetched only for IDs in `audit-ratio-allowlist.json`, using `/api/profile/public/gritlab?userId=<id>`. If that API changes or rejects the request, the badge shows `?`.
 - It was built around one specific page layout. Other schools or versions of the page may need small changes.
 - The group-size rule (XP divided by group size) is an assumption, not confirmed.
 
@@ -98,7 +108,7 @@ The rules are constants at the top of `content.js`:
 
 - It runs only on `https://01.gritlab.ax/*`, as configured in `manifest.json`.
 - It reads the Done and Received values on the audit-ratio page.
-- On project pages, it reads audit-list user IDs and requests their public profile ratio from `/api/profile/public/gritlab`.
+- On project pages, it reads audit-list user IDs, checks the local allowlist, and requests public profile ratios only for listed IDs.
 - Once a day it requests project names, XP, and group bounds from `/api/object/gritlab` on the same school site, using your normal login.
 - It keeps the project data, your last-seen ratio values, and your settings in the browser's extension storage (`storage` permission).
 - It does not send data to an extension-operated or third-party server. There is no tracking.
@@ -109,11 +119,13 @@ The rules are constants at the top of `content.js`:
 - **Wrong numbers:** the panel reads the first "Done" and "Received" it finds. Check whether the page has other cards with the same labels.
 - **Numbers look old:** open the main page; the panel updates there.
 - **"Couldn't load the project list":** the message in the Doing tab shows the reason, for example `HTTP 401` or `HTTP 403`. Check that you are logged in, and that `OBJECT_API_PATH` in `content.js` matches the address the site uses for its project list. You can still type the XP by hand.
+- **Ratios are missing:** confirm the person's numeric user ID is in `audit-ratio-allowlist.json`, then reload the extension and refresh the page.
 
 ## Files
 
 ```
 manifest.json     extension description, permissions and which pages it runs on
+audit-ratio-allowlist.json  user IDs whose audit ratios may be fetched
 content.js        reads the page and draws the panel
 icons/            16, 48 and 128 px icons (icon-512-source.png is the large original)
 screenshots/      images embedded in this README

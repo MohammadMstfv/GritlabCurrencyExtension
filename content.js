@@ -44,6 +44,7 @@
   let indexLoading = false;
   let lastStored = null;
   let lastStoredAt = 0;
+  let auditRatioAllowlist = null;
   const auditRatioRequests = new Map();
 
   const store =
@@ -408,6 +409,8 @@
   }
 
   async function scanAuditRatios() {
+    if (!auditRatioAllowlist) return;
+
     const audits = document.querySelectorAll('[data-test^="audit-"]');
     const loads = [];
 
@@ -422,6 +425,10 @@
       if (!userId) return;
 
       let ratio = audit.querySelector("[data-audit-ratio]");
+      if (!auditRatioAllowlist.has(userId)) {
+        if (ratio) ratio.remove();
+        return;
+      }
       if (!ratio) ratio = createAuditRatioElement(profileLink);
       if (
         ratio.dataset.auditRatioUserId === userId &&
@@ -464,6 +471,25 @@
 
     await Promise.all(loads);
     rankAuditRatios();
+  }
+
+  async function loadAuditRatioAllowlist() {
+    const url = chrome.runtime.getURL("audit-ratio-allowlist.json");
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error("HTTP " + response.status);
+    }
+
+    const config = await response.json();
+    if (!config || !Array.isArray(config.userIds)) {
+      throw new Error("userIds must be an array");
+    }
+
+    return new Set(
+      config.userIds
+        .map(String)
+        .filter((userId) => /^\d+$/.test(userId))
+    );
   }
 
   /* ---------- Shared look ---------- */
@@ -1188,6 +1214,15 @@
       characterData: true,
     });
     scan();
+    loadAuditRatioAllowlist()
+      .then((userIds) => {
+        auditRatioAllowlist = userIds;
+        schedule();
+      })
+      .catch((error) => {
+        console.error("Audit Currency: couldn't load audit ratio allowlist.", error);
+        auditRatioAllowlist = new Set();
+      });
     loadProjectIndex(false);
   }
 

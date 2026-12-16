@@ -14,6 +14,16 @@
   "host_permissions": [
     "https://01.gritlab.ax/*"
   ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "audit-ratio-allowlist.json"
+      ],
+      "matches": [
+        "https://01.gritlab.ax/*"
+      ]
+    }
+  ],
   "content_scripts": [
     {
       "matches": [
