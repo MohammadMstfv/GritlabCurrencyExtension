@@ -13,6 +13,10 @@
   const INDEX_VERSION = 4;             // bump when the saved project list changes shape
   /* ---------------------------------------- */
 
+  function isAuditPage() {
+    return new URLSearchParams(location.search).has("audit");
+  }
+
   // currency = Done - MIN_RATIO * Received  (>= 0 means ratio >= MIN_RATIO)
   // Doing one audit adds full project XP; receiving one adds project XP / group size.
 
@@ -497,7 +501,17 @@
 
   /* ---------- Main panel (bottom-right) ---------- */
 
+  function removePanel() {
+    if (host) host.remove();
+    host = null;
+    ui = null;
+  }
+
   function ensurePanel() {
+    if (isAuditPage()) {
+      removePanel();
+      return;
+    }
     if (host && host.isConnected) return;
     host = document.createElement("div");
     const root = host.attachShadow({ mode: "open" });
@@ -1107,6 +1121,14 @@
   /* ---------- Scanning ---------- */
 
   function scan() {
+    if (isAuditPage()) {
+      removePanel();
+      removeBadge();
+      removeProjectImpact();
+      document.querySelectorAll("[data-audit-ratio]").forEach((el) => el.remove());
+      return;
+    }
+
     const done = readValue("Done");
     const received = readValue("Received");
     if (done != null && received != null) {

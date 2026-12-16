@@ -19,6 +19,10 @@
       "matches": [
         "https://01.gritlab.ax/*"
       ],
+      "exclude_globs": [
+        "*://01.gritlab.ax/*?audit=*",
+        "*://01.gritlab.ax/*&audit=*"
+      ],
       "js": [
         "content.js"
       ],
