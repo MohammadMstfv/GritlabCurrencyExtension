@@ -1,3 +1,35 @@
 {
-  "userIds": []
+  "users": [
+    { "login": "aajanfif", "userId": "2996" },
+    { "login": "abalandi", "userId": "3162" },
+    { "login": "acolazzo", "userId": "3120" },
+    { "login": "agolovas", "userId": "3753" },
+    { "login": "ayyacini", "userId": "3672" },
+    { "login": "bzouhaidi", "userId": "3757" },
+    { "login": "cltendo", "userId": "3444" },
+    { "login": "dcastro", "userId": "2951" },
+    { "login": "dhtut", "userId": "2933" },
+    { "login": "gvaramin", "userId": "3682" },
+    { "login": "iafilali", "userId": "3006" },
+    { "login": "ielaloua", "userId": "3513" },
+    { "login": "iwilliam", "userId": "3068" },
+    { "login": "jmagno", "userId": "2960" },
+    { "login": "jnordkvi", "userId": "3495" },
+    { "login": "lgomez", "userId": "3012" },
+    { "login": "majanfif", "userId": "2990" },
+    { "login": "mbouras", "userId": "2986" },
+    { "login": "mdanour", "userId": "2935" },
+    { "login": "merdevic", "userId": "3815" },
+    { "login": "mmostafa", "userId": "3677" },
+    { "login": "nlindber", "userId": "3879" },
+    { "login": "ooladele", "userId": "3889" },
+    { "login": "sboura", "userId": "2997" },
+    { "login": "slakshma", "userId": "3283" },
+    { "login": "smarius", "userId": "3625" },
+    { "login": "stoujirh", "userId": "3051" },
+    { "login": "tdevdari", "userId": "2945" },
+    { "login": "yazligua", "userId": "3124" },
+    { "login": "ylafkih", "userId": "2999" },
+    { "login": "znadak", "userId": "3960" }
+  ]
 }

@@ -481,14 +481,14 @@
     }
 
     const config = await response.json();
-    if (!config || !Array.isArray(config.userIds)) {
-      throw new Error("userIds must be an array");
+    if (!config || !Array.isArray(config.users)) {
+      throw new Error("users must be an array");
     }
 
     return new Set(
-      config.userIds
-        .map(String)
-        .filter((userId) => /^\d+$/.test(userId))
+      config.users
+        .filter((user) => user && /^\d+$/.test(String(user.userId)))
+        .map((user) => String(user.userId))
     );
   }
 

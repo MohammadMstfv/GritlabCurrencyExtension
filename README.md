@@ -38,11 +38,14 @@ On a project page, the extension reads each audit-list member's user ID and chec
 
 <p><img src="screenshots/auditlist_withratios.png" alt="Project audit list showing member ratios and recommended audit partners" width="600"></p>
 
-To enable ratios for specific members, add their numeric user IDs to the JSON file, for example:
+To enable ratios for specific members, add their login and numeric user ID to the JSON file. The login is included for easy recognition; matching uses the numeric ID:
 
 ```json
 {
-  "userIds": ["3753", "3889", "3012"]
+  "users": [
+    { "login": "whatever", "userId": "3753" },
+    { "login": "however", "userId": "3889" }
+  ]
 }
 ```
 
