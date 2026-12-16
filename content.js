@@ -369,17 +369,41 @@
       .map((ratio) => ({
         ratio,
         value: Number(ratio.dataset.auditRatioValue),
+        userId: ratio.dataset.auditRatioUserId,
+        audit: ratio.closest('[data-test^="audit-"]'),
       }))
-      .filter((entry) => Number.isFinite(entry.value))
-      .sort((a, b) => a.value - b.value);
+      .filter(
+        (entry) =>
+          Number.isFinite(entry.value) &&
+          entry.userId &&
+          entry.audit &&
+          entry.audit.localName === "a"
+      );
 
-    const recommended = new Set(
-      loaded.slice(0, 5).map((entry) => entry.ratio)
+    const lowestByUser = new Map();
+    loaded.forEach(({ userId, value }) => {
+      const current = lowestByUser.get(userId);
+      if (current === undefined || value < current) {
+        lowestByUser.set(userId, value);
+      }
+    });
+    const recommendedUsers = new Set(
+      [...lowestByUser.entries()]
+        .sort((a, b) => a[1] - b[1])
+        .slice(0, 5)
+        .map(([userId]) => userId)
     );
 
-    loaded.forEach(({ ratio }) => {
+    document.querySelectorAll(
+      '[data-audit-ratio="loaded"][data-audit-ratio-value]'
+    ).forEach((ratio) => {
       const label = ratio.querySelector("[data-audit-recommended]");
-      if (label) label.hidden = !recommended.has(ratio);
+      if (!label) return;
+      const audit = ratio.closest('[data-test^="audit-"]');
+      label.hidden =
+        !audit ||
+        audit.localName !== "a" ||
+        !recommendedUsers.has(ratio.dataset.auditRatioUserId);
     });
   }
 
