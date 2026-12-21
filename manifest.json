@@ -30,6 +30,7 @@
         "https://01.gritlab.ax/*"
       ],
       "exclude_globs": [
+        "https://01.gritlab.ax/git/*",
         "*://01.gritlab.ax/*?audit=*",
         "*://01.gritlab.ax/*&audit=*"
       ],
