@@ -104,6 +104,7 @@ The rules are constants at the top of `content.js`:
 - The project XP comes from the school's `baseXp` value. It has not been checked against the XP you actually get paid out for a finished project or audit, so compare with one real audit before trusting the numbers.
 - It finds the numbers by the labels **"Done"** and **"Received"** on the card. If your school uses different words, or changes the page a lot, the panel will not appear until the script is adjusted.
 - Audit-list ratios are fetched only for IDs in `audit-ratio-allowlist.json`, using `/api/profile/public/gritlab?userId=<id>`. If that API changes or rejects the request, the badge shows `?`.
+- Audit-ratio requests use exact local-storage keys for the JWT token and and for the session ID. This matches the current school. If another campus stores them under different keys, update them in `content.js`.
 - It was built around one specific page layout. Other schools or versions of the page may need small changes.
 - The group-size rule (XP divided by group size) is an assumption, not confirmed.
 
@@ -112,6 +113,7 @@ The rules are constants at the top of `content.js`:
 - It runs only on `https://01.gritlab.ax/*`, as configured in `manifest.json`.
 - It reads the Done and Received values on the audit-ratio page.
 - On project pages, it reads audit-list user IDs, checks the local allowlist, and requests public profile ratios only for listed IDs.
+- For those profile requests, it uses exact-key lookup in `localStorage` for `hasura-jwt-token` and `session`. It does not enumerate or search through the whole storage. These keys match the current school; another campus may need different keys.
 - Once a day it requests project names, XP, and group bounds from `/api/object/gritlab` on the same school site, using your normal login.
 - It keeps the project data, your last-seen ratio values, and your settings in the browser's extension storage (`storage` permission).
 - It does not send data to an extension-operated or third-party server. There is no tracking.

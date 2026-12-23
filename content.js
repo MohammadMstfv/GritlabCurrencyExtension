@@ -11,6 +11,8 @@
   const BASE_XP_TO_KB = 0.001;         // baseXp is in bytes: 9200 -> 9.2 kB
   const INDEX_MAX_AGE_MS = 24 * 60 * 60 * 1000;  // refresh the project list once a day
   const INDEX_VERSION = 4;             // bump when the saved project list changes shape
+  const JWT_STORAGE_KEY = "hasura-jwt-token";
+  const SESSION_STORAGE_KEY = "session";
   /* ---------------------------------------- */
 
   function isAuditPage() {
@@ -218,90 +220,16 @@
   }
 
   function getStoredJwtToken() {
-    const tokenKeyPattern = /(auth|access|bearer|jwt|token)/i;
     const jwtPattern =
       /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
-
-    function tokenFromValue(value, key = "") {
-      if (typeof value === "string") {
-        const text = value.trim();
-        const bearer = text.match(/^Bearer\s+(.+)$/i);
-        if (bearer) return bearer[1];
-        if (jwtPattern.test(text)) return text;
-        if (tokenKeyPattern.test(key) && text) return text;
-        return null;
-      }
-
-      if (!value || typeof value !== "object") return null;
-      for (const [childKey, childValue] of Object.entries(value)) {
-        const context = tokenKeyPattern.test(key) ? key : childKey;
-        const token = tokenFromValue(childValue, context);
-        if (token) return token;
-      }
-      return null;
-    }
-
-    for (const storage of [localStorage, sessionStorage]) {
-      for (const key of Object.keys(storage)) {
-        const raw = storage.getItem(key);
-        if (!raw) continue;
-
-        let value = raw;
-        try {
-          value = JSON.parse(raw);
-        } catch (_) {
-          // Plain-text tokens are handled below.
-        }
-
-        const token = tokenFromValue(value, key);
-        if (token) return token;
-      }
-    }
-    return null;
+    const token = localStorage.getItem(JWT_STORAGE_KEY)?.trim();
+    return token && jwtPattern.test(token) ? token : null;
   }
 
   function getStoredSessionId() {
-    const sessionKeyPattern = /session/i;
     const sessionIdPattern = /^[A-Za-z0-9_-]{8,}$/;
-
-    function sessionIdFromValue(value, key = "") {
-      if (typeof value === "string") {
-        const text = value.trim();
-        if (
-          sessionKeyPattern.test(key) &&
-          sessionIdPattern.test(text)
-        ) {
-          return text;
-        }
-        return null;
-      }
-
-      if (!value || typeof value !== "object") return null;
-      for (const [childKey, childValue] of Object.entries(value)) {
-        const context = sessionKeyPattern.test(key) ? key : childKey;
-        const sessionId = sessionIdFromValue(childValue, context);
-        if (sessionId) return sessionId;
-      }
-      return null;
-    }
-
-    for (const storage of [localStorage, sessionStorage]) {
-      for (const key of Object.keys(storage)) {
-        const raw = storage.getItem(key);
-        if (!raw) continue;
-
-        let value = raw;
-        try {
-          value = JSON.parse(raw);
-        } catch (_) {
-          // Plain-text session IDs are handled below.
-        }
-
-        const sessionId = sessionIdFromValue(value, key);
-        if (sessionId) return sessionId;
-      }
-    }
-    return null;
+    const sessionId = localStorage.getItem(SESSION_STORAGE_KEY)?.trim();
+    return sessionId && sessionIdPattern.test(sessionId) ? sessionId : null;
   }
 
   function getAuditRatio(userId) {
